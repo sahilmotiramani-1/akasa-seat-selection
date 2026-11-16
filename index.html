@@ -959,18 +959,25 @@ function parseSeatMap(data) {
   const premiumSeatSet = new Set((data?.premiumSeats ?? []).map(x => String(x).toUpperCase()));
   const premiumPlusSeatSet = new Set((data?.premiumPlusSeats ?? []).map(x => String(x).toUpperCase()));
 
+  // In this API response, fees are nested inside seatMapAvailability,
+  // not alongside it. Support both shapes for backward compatibility.
+  const feeRoot = data?.fees ?? availability?.fees ?? {};
   const fees = {};
-  Object.values(data?.fees ?? {}).forEach(paxFees => {
-    Object.values(paxFees?.groups ?? {}).forEach(grp => {
-      // Include SFE and its applicable tax charges in the displayed seat price.
-      const sfeFee = (grp?.fees ?? []).find(f => f?.code === 'SFE');
-      if (!sfeFee || grp?.group == null || fees[grp.group] != null) return;
+  Object.values(feeRoot).forEach(paxFees => {
+    Object.entries(paxFees?.groups ?? {}).forEach(([groupKey, grp]) => {
+      const groupId = grp?.group ?? groupKey;
+      if (groupId == null || fees[groupId] != null) return;
 
-      const total = (sfeFee.serviceCharges ?? [])
+      // Use the complete seat fee (SFE + included tax components).
+      const sfeFee = (grp?.fees ?? []).find(f => f?.code === 'SFE');
+      if (!sfeFee) return;
+
+      const charges = sfeFee.serviceCharges ?? [];
+      const total = charges
         .filter(charge => ['SFE', 'C27', 'S27'].includes(charge?.code))
         .reduce((sum, charge) => sum + Number(charge?.amount || 0), 0);
 
-      fees[grp.group] = total;
+      fees[groupId] = total;
     });
   });
 
