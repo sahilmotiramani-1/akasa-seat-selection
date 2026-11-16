@@ -968,16 +968,16 @@ function parseSeatMap(data) {
       const groupId = grp?.group ?? groupKey;
       if (groupId == null || fees[groupId] != null) return;
 
-      // Use the complete seat fee (SFE + included tax components).
+      // Display the base seat fee only. C27 and S27 are separate
+      // included-tax components and must not be added to the seat price.
       const sfeFee = (grp?.fees ?? []).find(f => f?.code === 'SFE');
       if (!sfeFee) return;
 
-      const charges = sfeFee.serviceCharges ?? [];
-      const total = charges
-        .filter(charge => ['SFE', 'C27', 'S27'].includes(charge?.code))
-        .reduce((sum, charge) => sum + Number(charge?.amount || 0), 0);
+      const sfeCharge = (sfeFee.serviceCharges ?? [])
+        .find(charge => charge?.code === 'SFE');
+      if (!sfeCharge) return;
 
-      fees[groupId] = total;
+      fees[groupId] = Number(sfeCharge.amount || 0);
     });
   });
 
