@@ -955,6 +955,10 @@ function parseSeatMap(data) {
 
 
 
+  // Seat category lists are siblings of seatMapAvailability in the API response.
+  const premiumSeatSet = new Set((data?.premiumSeats ?? []).map(x => String(x).toUpperCase()));
+  const premiumPlusSeatSet = new Set((data?.premiumPlusSeats ?? []).map(x => String(x).toUpperCase()));
+
   const fees = {};
   Object.values(data?.fees ?? {}).forEach(paxFees => {
     Object.values(paxFees?.groups ?? {}).forEach(grp => {
@@ -1110,7 +1114,15 @@ function parseSeatMap(data) {
 
       group: u.group ?? 0,
 
-      price: fees[u.group] ?? 0,
+      // Do not default an unknown premium-seat price to zero.
+      price: fees[u.group] != null ? fees[u.group] :
+        ((premiumSeatSet.has(String(u.designator).toUpperCase()) ||
+          premiumPlusSeatSet.has(String(u.designator).toUpperCase())) ? null : 0),
+      priceKnown: fees[u.group] != null ||
+        (!premiumSeatSet.has(String(u.designator).toUpperCase()) &&
+         !premiumPlusSeatSet.has(String(u.designator).toUpperCase())),
+      isPremium: premiumSeatSet.has(String(u.designator).toUpperCase()),
+      isPremiumPlus: premiumPlusSeatSet.has(String(u.designator).toUpperCase()),
 
       isWindow: hasProp(u, 'WINDOW'),
 
@@ -1338,7 +1350,7 @@ function seatFaceClasses(info) {
 
   else if (info.isNonReclining) out.push('s-non-reclining');
 
-  else if (Number(info.price) === 0) out.push('s-free');
+  else if (info.priceKnown !== false && Number(info.price) === 0) out.push('s-free');
 
   else out.push('s-std');
 
@@ -1380,7 +1392,10 @@ function buildSeat(info, rowNum, colLetter) {
 
     div.classList.add(...seatFaceClasses(info));
 
-    div.textContent = Number(info.price) === 0 ? 'Free' : '₹' + Number(info.price).toLocaleString('en-IN');
+    div.textContent = info.priceKnown === false
+      ? 'Paid'
+      : (Number(info.price) === 0 ? 'Free' : '₹' + Number(info.price).toLocaleString('en-IN'));
+    if (info.priceKnown === false) div.title = `${info.des} — Paid seat; price unavailable from API`;
 
   }
 
@@ -1388,7 +1403,10 @@ function buildSeat(info, rowNum, colLetter) {
 
   div.dataset.rowCol = `${rowNum}${colLetter}`;
 
-  div.dataset.price = info.price;
+  div.dataset.price = info.price == null ? '' : info.price;
+  div.dataset.priceKnown = info.priceKnown === false ? '0' : '1';
+  div.dataset.isPremium = info.isPremium ? '1' : '0';
+  div.dataset.isPremiumPlus = info.isPremiumPlus ? '1' : '0';
 
   div.dataset.isLeg = info.isLeg ? '1' : '0';
 
@@ -1406,7 +1424,12 @@ function buildSeat(info, rowNum, colLetter) {
 
 
 
-  if (!occ) div.addEventListener('click', () => handleSeatClick(div, info, rowNum, colLetter));
+  if (!occ && info.priceKnown !== false) {
+    div.addEventListener('click', () => handleSeatClick(div, info, rowNum, colLetter));
+  } else if (!occ) {
+    div.classList.add('s-std');
+    div.style.cursor = 'not-allowed';
+  }
 
 
 
@@ -1443,6 +1466,11 @@ function isSeatTakenByOther(id, pax) {
 
 
 function handleSeatClick(div, info, rowNum, colLetter) {
+
+  if (info?.priceKnown === false || info?.price == null) {
+    alert('The price for this paid seat is not available. Please refresh the seat map or contact an agent.');
+    return;
+  }
 
   const id = `${rowNum}${colLetter}`;
 
@@ -1544,11 +1572,17 @@ function refreshSeatVisuals() {
 
         isNonReclining: seat.dataset.isNonReclining === '1',
 
-        price: +seat.dataset.price
+        priceKnown: seat.dataset.priceKnown !== '0',
+        price: seat.dataset.price === '' ? null : Number(seat.dataset.price)
 
       }));
 
-      seat.textContent = +seat.dataset.price === 0 ? 'Free' : '₹' + (+seat.dataset.price).toLocaleString('en-IN');
+      if (seat.dataset.priceKnown === '0') {
+        seat.textContent = 'Paid';
+      } else {
+        const seatPrice = Number(seat.dataset.price || 0);
+        seat.textContent = seatPrice === 0 ? 'Free' : '₹' + seatPrice.toLocaleString('en-IN');
+      }
 
     }
 
@@ -1586,7 +1620,9 @@ function showTip(e, info, r, c) {
 
   if (isPreferredSeat(info, currentPaxId)) lines.push('Preferred seat');
 
-  lines.push(info.avail === 0 ? 'Occupied' : 'Price: ' + (info.price === 0 ? 'Free' : '₹' + info.price));
+  lines.push(info.avail === 0 ? 'Occupied' :
+    (info.priceKnown === false ? 'Paid seat — price unavailable' :
+      'Price: ' + (Number(info.price) === 0 ? 'Free' : '₹' + info.price)));
 
   tip.innerHTML = lines.join('<br>'); tip.style.display = 'block'; moveTip(e);
 
