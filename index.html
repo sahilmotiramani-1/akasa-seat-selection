@@ -539,8 +539,13 @@ async function fetchSeatMapFromApi() {
     'QP-BOT-SOURCE': qpSource
 
   };
+  
 
-  const response = await fetch(`${apiBaseUrl}/api/ibe/agents/seatmap`, { headers });
+  const response = await fetch(`${apiBaseUrl}/api/ibe/agents/seatmap`, {
+    method: 'GET',
+    headers,
+    referrerPolicy: 'no-referrer'
+  });
 
   if (!response.ok) throw new Error(`Seatmap API failed (${response.status})`);
 
@@ -564,7 +569,11 @@ async function fetchPreferredSeatsFromApi() {
 
   };
 
-  const response = await fetch(`${apiBaseUrl}/api/ibe/agents/preferred-seats?customerNumber=${encodeURIComponent(customerNumber)}`, { headers });
+  const response = await fetch(`${apiBaseUrl}/api/ibe/agents/preferred-seats?customerNumber=${encodeURIComponent(customerNumber)}`, {
+    method: 'GET',
+    headers,
+    referrerPolicy: 'no-referrer'
+  });
 
   if (!response.ok) return [];
 
